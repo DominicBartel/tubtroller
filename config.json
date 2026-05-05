@@ -1,0 +1,87 @@
+{
+  "hardware": {
+    "temperature": {
+      "provider": "ads1115-ntc",
+      "config": {
+        "i2cBus": 1,
+        "i2cAddress": "0x48",
+        "channel": 0,
+        "vdd": 3.3,
+        "referenceResistor": 10000,
+        "thermistorOnTop": true,
+        "nominalResistance": 10000,
+        "nominalTemperature": 25,
+        "betaCoefficient": 3950,
+        "sampleIntervalMs": 5000
+      }
+    },
+    "flow": {
+      "provider": "reed-switch",
+      "config": {
+        "pin": 18,
+        "activeLow": true,
+        "debounceMs": 50,
+        "mode": "switch",
+        "noFlowTimeoutMs": 4000
+      }
+    },
+    "overheat": {
+      "enabled": false,
+      "provider": "nc-switch",
+      "config": {
+        "pin": 23,
+        "comment": "JW6-III removed — specs unclear, small signal-gauge wires not suitable for inline AC",
+        "debounceMs": 100
+      }
+    },
+    "relays": {
+      "heaterL1": {
+        "pin": 4,
+        "comment": "Module 1 IN1 — Physical pin 7 — Heater leg 1",
+        "activeHigh": false
+      },
+      "heaterL2": {
+        "pin": 27,
+        "comment": "Module 1 IN2 — Physical pin 13 — Heater leg 2",
+        "activeHigh": false
+      },
+      "pump": {
+        "pin": 17,
+        "comment": "Module 2 IN1 — Physical pin 11",
+        "activeHigh": false
+      },
+      "blower": {
+        "pin": 22,
+        "comment": "Module 2 IN2 — Physical pin 15",
+        "activeHigh": false
+      }
+    }
+  },
+  "thermostat": {
+    "defaultSetpoint": 38,
+    "minSetpoint": 20,
+    "maxSetpoint": 40,
+    "hysteresisCelsius": 0.5
+  },
+  "history": {
+    "dbPath": "data/history.db",
+    "recordingIntervalMs": 10000
+  },
+  "web": {
+    "port": 3000
+  },
+  "display": {
+    "unit": "fahrenheit"
+  },
+  "calibration": {
+    "offset": 34.83,
+    "points": [
+      {
+        "measuredTemp": -8.93,
+        "actualTemp": 25.90,
+        "resistance": null,
+        "timestamp": 1746401600000
+      }
+    ]
+  }
+}

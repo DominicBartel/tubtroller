@@ -1,0 +1,26 @@
+{
+  "name": "saluspa-controller",
+  "version": "1.0.0",
+  "description": "Coleman SaluSpa Pi Zero W controller",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "mock": "MOCK_HARDWARE=true node src/index.js",
+    "dev:mock": "MOCK_HARDWARE=true nodemon src/index.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^9.4.3",
+    "chart.js": "^4.4.0",
+    "express": "^4.18.2",
+    "i2c-bus": "^5.2.3",
+    "onoff": "^6.0.3",
+    "socket.io": "^4.6.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

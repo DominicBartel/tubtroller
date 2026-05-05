@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SaluSpa</title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+  <header>
+    <h1>SaluSpa</h1>
+    <span id="connection-badge" class="badge badge--offline">Offline</span>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab tab--active" data-tab="dashboard">Dashboard</button>
+    <button class="tab" data-tab="history">History</button>
+    <button class="tab" data-tab="settings">Settings</button>
+  </nav>
+
+  <!-- ── DASHBOARD ─────────────────────────────────────────────────────────── -->
+  <section id="tab-dashboard" class="tab-content tab-content--active">
+
+    <div id="no-temp-warning" class="banner banner--warn hidden">
+      Temperature sensor unavailable — heating is disabled. Pump can still be operated manually.
+    </div>
+
+    <div class="card temp-card">
+      <div class="temp-display">
+        <span id="current-temp">--.-</span>
+        <span class="temp-unit">°C</span>
+      </div>
+      <div class="temp-meta">
+        <span class="label">Current</span>
+      </div>
+    </div>
+
+    <div class="card setpoint-card">
+      <div class="setpoint-row">
+        <button id="sp-down" class="btn btn--icon" aria-label="Decrease setpoint">−</button>
+        <div class="setpoint-display">
+          <span id="setpoint-val" title="Tap to edit">--</span>
+          <input id="setpoint-input" type="number" step="1" class="input setpoint-input hidden" />
+          <span class="temp-unit">°C</span>
+          <span class="label">Target</span>
+        </div>
+        <button id="sp-up" class="btn btn--icon" aria-label="Increase setpoint">+</button>
+      </div>
+    </div>
+
+    <div class="card mode-card">
+      <p class="label">Mode</p>
+      <div class="mode-buttons">
+        <button id="mode-off"  class="btn btn--mode" data-mode="off">Off</button>
+        <button id="mode-pump" class="btn btn--mode" data-mode="pump">Pump</button>
+        <button id="mode-auto" class="btn btn--mode" data-mode="auto">Auto</button>
+      </div>
+    </div>
+
+    <div class="card status-card">
+      <p class="label">Status</p>
+      <div class="status-row">
+        <div class="status-item">
+          <span id="status-pump"   class="indicator"></span>
+          <span>Pump</span>
+        </div>
+        <div class="status-item">
+          <span id="status-heater" class="indicator"></span>
+          <span>Heater</span>
+        </div>
+        <div class="status-item">
+          <span id="status-flow"   class="indicator"></span>
+          <span>Flow</span>
+        </div>
+        <div class="status-item">
+          <span id="status-blower" class="indicator"></span>
+          <span>Blower</span>
+        </div>
+      </div>
+      <div class="blower-row">
+        <button id="blower-toggle" class="btn btn--blower" disabled>Blower Off</button>
+      </div>
+      <p id="safety-warning" class="safety-warning hidden">⚠ Heater cut — flow lost</p>
+    </div>
+
+  </section>
+
+  <!-- ── HISTORY ───────────────────────────────────────────────────────────── -->
+  <section id="tab-history" class="tab-content">
+
+    <div class="card">
+      <div class="period-buttons">
+        <button class="btn btn--period btn--period-active" data-period="1h">1H</button>
+        <button class="btn btn--period" data-period="24h">24H</button>
+        <button class="btn btn--period" data-period="7d">7D</button>
+        <button class="btn btn--period" data-period="30d">30D</button>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="temp-chart"></canvas>
+      </div>
+    </div>
+
+    <div class="card stats-card">
+      <p class="label">Period Summary</p>
+      <div class="stats-grid">
+        <div class="stat"><span class="stat-val" id="stat-min">--</span><span class="stat-label">Min °C</span></div>
+        <div class="stat"><span class="stat-val" id="stat-avg">--</span><span class="stat-label">Avg °C</span></div>
+        <div class="stat"><span class="stat-val" id="stat-max">--</span><span class="stat-label">Max °C</span></div>
+        <div class="stat"><span class="stat-val" id="stat-heat">--</span><span class="stat-label">Heater (min)</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="label">Events</p>
+      <ul id="event-list" class="event-list"></ul>
+    </div>
+
+  </section>
+
+  <!-- ── SETTINGS ──────────────────────────────────────────────────────────── -->
+  <section id="tab-settings" class="tab-content">
+
+    <div class="card">
+      <p class="label">Temperature Calibration</p>
+      <p class="hint">
+        Place a thermometer in the water, wait for a stable reading,
+        then enter the actual temperature below.
+      </p>
+      <div class="calibrate-row">
+        <input id="cal-input" type="number" step="0.1" placeholder="Actual °C" class="input" />
+        <button id="cal-submit" class="btn btn--primary">Add Point</button>
+      </div>
+      <p id="cal-status" class="cal-status"></p>
+      <div id="cal-points" class="cal-points"></div>
+      <button id="cal-clear" class="btn btn--danger">Clear Calibration</button>
+    </div>
+
+    <div class="card">
+      <p class="label">Manual Relay Control</p>
+      <p class="hint">Direct relay toggles — bypasses mode logic.</p>
+      <div class="dev-row">
+        <span class="dev-label">Pump</span>
+        <button class="btn btn--sm dev-relay-on"  data-relay="pump">On</button>
+        <button class="btn btn--sm btn--danger dev-relay-off" data-relay="pump">Off</button>
+      </div>
+      <div class="dev-row">
+        <span class="dev-label">Heater</span>
+        <button class="btn btn--sm dev-relay-on"  data-relay="heater">On</button>
+        <button class="btn btn--sm btn--danger dev-relay-off" data-relay="heater">Off</button>
+      </div>
+      <div class="dev-row">
+        <span class="dev-label">Blower</span>
+        <button class="btn btn--sm dev-relay-on"  data-relay="blower">On</button>
+        <button class="btn btn--sm btn--danger dev-relay-off" data-relay="blower">Off</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="label">Temperature Unit</p>
+      <div class="unit-toggle">
+        <button id="unit-f" class="btn btn--unit">°F</button>
+        <button id="unit-c" class="btn btn--unit">°C</button>
+      </div>
+    </div>
+
+    <div id="dev-panel" class="card hidden">
+      <p class="label">Dev — Sensor Overrides</p>
+      <p class="hint">Mock hardware mode only. Changes take effect immediately.</p>
+
+      <div class="dev-row">
+        <span class="dev-label">Flow sensor</span>
+        <button id="dev-flow-on"  class="btn btn--sm">Detected</button>
+        <button id="dev-flow-off" class="btn btn--sm btn--danger">Lost</button>
+      </div>
+      <div class="dev-row">
+        <span class="dev-label">Temperature</span>
+        <input id="dev-temp-input" type="number" step="0.5" placeholder="°C" class="input input--sm" />
+        <button id="dev-temp-set" class="btn btn--sm">Set</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <p class="label">About</p>
+      <p class="hint">SaluSpa Controller — running on Raspberry Pi Zero 2 W</p>
+    </div>
+
+  </section>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/vendor/chart.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
