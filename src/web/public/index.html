@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SaluSpa</title>
+  <title>TubTroller</title>
   <link rel="stylesheet" href="/css/style.css" />
 </head>
 <body>
 
   <header>
-    <h1>SaluSpa</h1>
+    <h1>TubTroller</h1>
     <span id="connection-badge" class="badge badge--offline">Offline</span>
   </header>
 
@@ -104,9 +104,9 @@
     <div class="card stats-card">
       <p class="label">Period Summary</p>
       <div class="stats-grid">
-        <div class="stat"><span class="stat-val" id="stat-min">--</span><span class="stat-label">Min °C</span></div>
-        <div class="stat"><span class="stat-val" id="stat-avg">--</span><span class="stat-label">Avg °C</span></div>
-        <div class="stat"><span class="stat-val" id="stat-max">--</span><span class="stat-label">Max °C</span></div>
+        <div class="stat"><span class="stat-val" id="stat-min">--</span><span class="stat-label stat-unit-label">Min °F</span></div>
+        <div class="stat"><span class="stat-val" id="stat-avg">--</span><span class="stat-label stat-unit-label">Avg °F</span></div>
+        <div class="stat"><span class="stat-val" id="stat-max">--</span><span class="stat-label stat-unit-label">Max °F</span></div>
         <div class="stat"><span class="stat-val" id="stat-heat">--</span><span class="stat-label">Heater (min)</span></div>
       </div>
     </div>
@@ -141,16 +141,19 @@
       <p class="hint">Direct relay toggles — bypasses mode logic.</p>
       <div class="dev-row">
         <span class="dev-label">Pump</span>
+        <span class="relay-state-dot" id="relay-state-pump"></span>
         <button class="btn btn--sm dev-relay-on"  data-relay="pump">On</button>
         <button class="btn btn--sm btn--danger dev-relay-off" data-relay="pump">Off</button>
       </div>
       <div class="dev-row">
         <span class="dev-label">Heater</span>
+        <span class="relay-state-dot" id="relay-state-heater"></span>
         <button class="btn btn--sm dev-relay-on"  data-relay="heater">On</button>
         <button class="btn btn--sm btn--danger dev-relay-off" data-relay="heater">Off</button>
       </div>
       <div class="dev-row">
         <span class="dev-label">Blower</span>
+        <span class="relay-state-dot" id="relay-state-blower"></span>
         <button class="btn btn--sm dev-relay-on"  data-relay="blower">On</button>
         <button class="btn btn--sm btn--danger dev-relay-off" data-relay="blower">Off</button>
       </div>
@@ -182,7 +185,7 @@
 
     <div class="card">
       <p class="label">About</p>
-      <p class="hint">SaluSpa Controller — running on Raspberry Pi Zero 2 W</p>
+      <p class="hint">TubTroller — running on Raspberry Pi Zero 2 W</p>
     </div>
 
   </section>

@@ -1,7 +1,7 @@
 {
-  "name": "saluspa-controller",
+  "name": "tubtroller",
   "version": "1.0.0",
-  "description": "Coleman SaluSpa Pi Zero W controller",
+  "description": "TubTroller — hot tub controller running on Raspberry Pi Zero 2 W",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",

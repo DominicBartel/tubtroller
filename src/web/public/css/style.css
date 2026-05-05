@@ -458,6 +458,20 @@ header h1 {
   min-width: 90px;
 }
 
+.relay-state-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--off-color);
+  flex-shrink: 0;
+  transition: background 0.2s;
+}
+
+.relay-state-dot.on {
+  background: var(--on-color);
+  box-shadow: 0 0 6px var(--on-color);
+}
+
 .unit-toggle {
   display: flex;
   gap: 0.5rem;

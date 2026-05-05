@@ -8,6 +8,10 @@ const $connBadge = document.getElementById('connection-badge')
 socket.on('connect',    () => { $connBadge.textContent = 'Online';  $connBadge.className = 'badge badge--online' })
 socket.on('disconnect', () => { $connBadge.textContent = 'Offline'; $connBadge.className = 'badge badge--offline' })
 
+// ── Thermostat bounds (Celsius, updated from state) ───────────────────────────
+let _minSetpoint = 20
+let _maxSetpoint = 40
+
 // ── Unit conversion ───────────────────────────────────────────────────────────
 let currentUnit = 'fahrenheit'
 
@@ -27,6 +31,9 @@ function applyUnit(unit) {
   document.getElementById('unit-f').classList.toggle('active', unit === 'fahrenheit')
   document.getElementById('unit-c').classList.toggle('active', unit === 'celsius')
   document.querySelectorAll('.temp-unit').forEach(el => { el.textContent = unitLabel() })
+  document.querySelectorAll('.stat-unit-label').forEach(el => {
+    el.textContent = el.textContent.replace(/°[FC]/, unitLabel())
+  })
   document.getElementById('dev-temp-input').placeholder = unitLabel()
 }
 
@@ -48,6 +55,8 @@ document.querySelectorAll('.tab').forEach(btn => {
 function applyState(state) {
   maybeShowDevPanel(state)
   if (state.unit && state.unit !== currentUnit) applyUnit(state.unit)
+  if (state.minSetpoint != null) _minSetpoint = state.minSetpoint
+  if (state.maxSetpoint != null) _maxSetpoint = state.maxSetpoint
   // Temp sensor availability
   const noTempWarning = document.getElementById('no-temp-warning')
   const autoBtn = document.querySelector('.btn--mode[data-mode="auto"]')
@@ -82,6 +91,11 @@ function applyState(state) {
   setIndicator('status-flow',   state.flowDetected)
   setIndicator('status-blower', state.blowerOn)
 
+  // Relay state dots in settings
+  setRelayDot('pump',   state.pumpOn)
+  setRelayDot('heater', state.heaterOn)
+  setRelayDot('blower', state.blowerOn)
+
   // Blower button — enabled only when mode is not 'off'
   const blowerBtn = document.getElementById('blower-toggle')
   blowerBtn.disabled = state.mode === 'off'
@@ -95,6 +109,11 @@ function applyState(state) {
 
 function setIndicator(id, on) {
   document.getElementById(id).classList.toggle('on', !!on)
+}
+
+function setRelayDot(name, on) {
+  const el = document.getElementById(`relay-state-${name}`)
+  if (el) el.classList.toggle('on', !!on)
 }
 
 function showSafetyWarning(ev) {
@@ -148,8 +167,7 @@ function commitSetpointInput() {
   $spVal.classList.remove('hidden')
   if (isNaN(val)) return
   const celsius = fromDisplay(val)
-  const { minSetpoint, maxSetpoint } = { minSetpoint: 20, maxSetpoint: 40 }
-  const clamped = Math.min(maxSetpoint, Math.max(minSetpoint, celsius))
+  const clamped = Math.min(_maxSetpoint, Math.max(_minSetpoint, celsius))
   fetch('/api/setpoint', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -324,7 +342,7 @@ function formatEventType(type) {
 function formatEventData(type, data) {
   if (type === 'mode_change')   return `${data.from} → ${data.to}`
   if (type === 'flow_change')   return data.detected ? 'detected' : 'lost'
-  if (type === 'heater_on' || type === 'heater_off') return `${data.temp?.toFixed(1)}°C / target ${data.setpoint?.toFixed(1)}°C`
+  if (type === 'heater_on' || type === 'heater_off') return `${toDisplay(data.temp)?.toFixed(1)}${unitLabel()} / target ${toDisplay(data.setpoint)?.toFixed(1)}${unitLabel()}`
   if (data.reason)              return data.reason
   return ''
 }
@@ -372,7 +390,7 @@ document.getElementById('cal-submit').addEventListener('click', async () => {
 
   if (res.ok) {
     document.getElementById('cal-status').textContent =
-      `Calibration updated — offset: ${res.offset?.toFixed(2)}°C`
+      `Calibration updated — offset: ${toDisplay(res.offset)?.toFixed(2)}${unitLabel()}`
     document.getElementById('cal-input').value = ''
     renderCalibrationPoints(res.points ?? [])
   } else {
@@ -392,7 +410,7 @@ function renderCalibrationPoints(points) {
   el.innerHTML = points.map((p, i) => `
     <div class="cal-point">
       <div class="cal-point-info">
-        <span class="cal-point-temps">Measured ${p.measuredTemp?.toFixed(2)}°C → Actual ${p.actualTemp?.toFixed(2)}°C</span>
+        <span class="cal-point-temps">Measured ${toDisplay(p.measuredTemp)?.toFixed(1)}${unitLabel()} → Actual ${toDisplay(p.actualTemp)?.toFixed(1)}${unitLabel()}</span>
         <span class="cal-point-time">${p.timestamp ? new Date(p.timestamp).toLocaleString() : ''}</span>
       </div>
       <button class="btn btn--sm btn--danger" onclick="deleteCalPoint(${i})">Remove</button>

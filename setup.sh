@@ -2,10 +2,10 @@
 set -e
 
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
-SERVICE_NAME="saluspa"
+SERVICE_NAME="tubtroller"
 NODE_VERSION="18.20.4"
 
-echo "=== SaluSpa Controller Setup ==="
+echo "=== TubTroller Setup ==="
 echo "App directory: $APP_DIR"
 
 # ── System packages ────────────────────────────────────────────────────────────
@@ -64,7 +64,7 @@ echo ""
 echo "[6/6] Installing systemd service..."
 sudo tee /etc/systemd/system/${SERVICE_NAME}.service > /dev/null <<EOF
 [Unit]
-Description=SaluSpa Controller
+Description=TubTroller
 After=network.target
 
 [Service]

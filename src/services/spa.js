@@ -36,6 +36,8 @@ class SpaController extends EventEmitter {
       overheatEnabled:  hardware.overheat.enabled !== false,
       overheatTripped:  false,
       unit:             config.display?.unit ?? 'fahrenheit',
+      minSetpoint:      config.thermostat.minSetpoint,
+      maxSetpoint:      config.thermostat.maxSetpoint,
     }
 
     this._controlInterval = null
