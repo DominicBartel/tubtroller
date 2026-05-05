@@ -105,6 +105,11 @@ function applyState(state) {
   // Safety (flow loss)
   const warning = document.getElementById('safety-warning')
   warning.classList.toggle('hidden', !state.safetyTripped)
+
+  // Calibration points (included in state)
+  if (state.calibration?.points != null) {
+    renderCalibrationPoints(state.calibration.points)
+  }
 }
 
 function setIndicator(id, on) {
@@ -370,11 +375,6 @@ document.getElementById('unit-c').addEventListener('click', () => {
 
 // ── Calibration ───────────────────────────────────────────────────────────────
 
-async function fetchCalibrationState() {
-  const state = await fetch('/api/state').then(r => r.json())
-  renderCalibrationPoints(state.calibration?.points ?? [])
-}
-
 document.getElementById('cal-submit').addEventListener('click', async () => {
   const val = parseFloat(document.getElementById('cal-input').value)
   if (isNaN(val)) {
@@ -390,7 +390,7 @@ document.getElementById('cal-submit').addEventListener('click', async () => {
 
   if (res.ok) {
     document.getElementById('cal-status').textContent =
-      `Calibration updated — offset: ${toDisplay(res.offset)?.toFixed(2)}${unitLabel()}`
+      `Calibration point added (${(res.points ?? []).length} total)`
     document.getElementById('cal-input').value = ''
     renderCalibrationPoints(res.points ?? [])
   } else {
@@ -410,7 +410,7 @@ function renderCalibrationPoints(points) {
   el.innerHTML = points.map((p, i) => `
     <div class="cal-point">
       <div class="cal-point-info">
-        <span class="cal-point-temps">Measured ${toDisplay(p.measuredTemp)?.toFixed(1)}${unitLabel()} → Actual ${toDisplay(p.actualTemp)?.toFixed(1)}${unitLabel()}</span>
+        <span class="cal-point-temps">Raw ${toDisplay(p.uncalibratedTemp)?.toFixed(1)}${unitLabel()} → Actual ${toDisplay(p.actualTemp)?.toFixed(1)}${unitLabel()}</span>
         <span class="cal-point-time">${p.timestamp ? new Date(p.timestamp).toLocaleString() : ''}</span>
       </div>
       <button class="btn btn--sm btn--danger" onclick="deleteCalPoint(${i})">Remove</button>
@@ -422,7 +422,7 @@ async function deleteCalPoint(index) {
   const res = await fetch(`/api/calibrate/${index}`, { method: 'DELETE' }).then(r => r.json())
   if (res.ok) {
     document.getElementById('cal-status').textContent =
-      res.points.length ? `Removed — offset now: ${res.offset?.toFixed(2)}°C` : 'All calibration points removed.'
+      res.points.length ? `Point removed (${res.points.length} remaining).` : 'All calibration points removed.'
     renderCalibrationPoints(res.points ?? [])
   } else {
     document.getElementById('cal-status').textContent = `Error: ${res.error}`
@@ -476,4 +476,3 @@ document.getElementById('dev-temp-set').addEventListener('click', () => {
 })
 
 // ── Init ─────────────────────────────────────────────────────────────────────
-fetchCalibrationState()

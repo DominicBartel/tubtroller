@@ -13,7 +13,7 @@ function saveConfig(config) {
 }
 
 function updateCalibration(config, update) {
-  config.calibration = { ...config.calibration, ...update }
+  config.calibration = update
   saveConfig(config)
   return config
 }

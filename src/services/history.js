@@ -36,6 +36,11 @@ class HistoryService {
         data TEXT
       );
 
+      CREATE TABLE IF NOT EXISTS settings (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_readings_ts ON readings(ts);
       CREATE INDEX IF NOT EXISTS idx_events_ts   ON events(ts);
     `)
@@ -122,6 +127,16 @@ class HistoryService {
         COUNT(*) AS samples
       FROM readings WHERE ts >= ?
     `).get(from)
+  }
+
+  getSetting(key, defaultVal = null) {
+    const row = this._db.prepare('SELECT value FROM settings WHERE key = ?').get(key)
+    if (!row) return defaultVal
+    try { return JSON.parse(row.value) } catch { return row.value }
+  }
+
+  setSetting(key, value) {
+    this._db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run(key, JSON.stringify(value))
   }
 
   destroy() {

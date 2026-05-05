@@ -29,6 +29,8 @@ class SpaController extends EventEmitter {
       blowerOn:         false,
       flowDetected:     false,
       currentTemp:      null,
+      rawTemp:          null,
+      currentResistance:null,
       setpoint:         config.thermostat.defaultSetpoint,
       lastUpdated:      null,
       safetyTripped:    false,
@@ -52,9 +54,11 @@ class SpaController extends EventEmitter {
     this._relayOff('blower')
 
     // Subscribe to temperature readings
-    this.hardware.temperature.onReading(({ temperature }) => {
-      this.state.currentTemp = temperature
-      this.state.lastUpdated = Date.now()
+    this.hardware.temperature.onReading(({ temperature, resistance }) => {
+      this.state.rawTemp          = temperature
+      this.state.currentTemp      = temperature
+      this.state.currentResistance= resistance ?? null
+      this.state.lastUpdated      = Date.now()
       this._applyCalibration()
       this._controlLoop()
       this.emit('state', this.getState())
@@ -136,16 +140,15 @@ class SpaController extends EventEmitter {
       throw new Error(`Setpoint ${temp}°C out of range [${minSetpoint}, ${maxSetpoint}]`)
     }
     this.state.setpoint = temp
+    this.history.setSetting('setpoint', temp)
     this._controlLoop()
     this.emit('state', this.getState())
   }
 
   setUnit(unit) {
     if (unit !== 'celsius' && unit !== 'fahrenheit') throw new Error(`Invalid unit: ${unit}`)
-    const { saveConfig } = require('../config')
-    this.cfg.display = { ...this.cfg.display, unit }
     this.state.unit = unit
-    saveConfig(this.cfg)
+    this.history.setSetting('unit', unit)
     this.emit('state', this.getState())
   }
 
@@ -158,7 +161,7 @@ class SpaController extends EventEmitter {
   }
 
   getState() {
-    return { ...this.state }
+    return { ...this.state, calibration: this.cfg.calibration }
   }
 
   // ─── thermostat ─────────────────────────────────────────────────────────────
@@ -215,71 +218,85 @@ class SpaController extends EventEmitter {
 
   // ─── calibration ────────────────────────────────────────────────────────────
 
-  addCalibrationPoint(actualTemp) {
-    if (this.state.currentTemp === null) throw new Error('No temperature reading available')
+  addCalibrationPoint(actualTempC) {
+    if (this.state.rawTemp === null)          throw new Error('No temperature reading available')
+    if (this.state.currentResistance === null) throw new Error('No resistance reading available')
 
     const { updateCalibration } = require('../config')
-    const points = [...(this.cfg.calibration.points || []), {
-      measuredTemp: this.state.currentTemp,
-      actualTemp,
-      resistance: null,
-      timestamp: Date.now(),
-    }]
-
-    // Recompute calibration from stored points
-    let offset = 0
-    let beta   = this.cfg.hardware?.temperature?.config?.betaCoefficient ?? null
-
-    if (points.length === 1) {
-      offset = actualTemp - points[0].measuredTemp
-    } else if (points.length >= 2) {
-      // Two-point: derive actual offset from most recent pair
-      const p1 = points[points.length - 2]
-      const p2 = points[points.length - 1]
-      offset = ((p2.actualTemp - p2.measuredTemp) + (p1.actualTemp - p1.measuredTemp)) / 2
+    const newPoint = {
+      resistance:       parseFloat(this.state.currentResistance.toFixed(2)),
+      uncalibratedTemp: this.state.rawTemp,
+      actualTemp:       parseFloat(actualTempC.toFixed(4)),
+      timestamp:        Date.now(),
     }
 
-    this.cfg.calibration = { offset, points: points.slice(-10) }
+    const points = [...(this.cfg.calibration?.points ?? []), newPoint]
+      .sort((a, b) => b.resistance - a.resistance)  // descending: high R (cold) first
+      .slice(-10)
+
+    this.cfg.calibration = { points }
     updateCalibration(this.cfg, this.cfg.calibration)
 
-    console.log(`[spa] Calibration: offset=${offset.toFixed(2)}°C (${points.length} point(s))`)
+    console.log(`[spa] Calibration: added R=${newPoint.resistance}Ω → ${actualTempC.toFixed(2)}°C (${points.length} point(s))`)
     this.emit('state', this.getState())
-    return { offset, points: this.cfg.calibration.points }
+    return { points }
   }
 
   removeCalibrationPoint(index) {
     const { updateCalibration } = require('../config')
-    const points = [...(this.cfg.calibration.points || [])]
+    const points = [...(this.cfg.calibration?.points ?? [])]
     if (index < 0 || index >= points.length) throw new Error('Invalid calibration point index')
     points.splice(index, 1)
 
-    let offset = 0
-    if (points.length === 1) {
-      offset = points[0].actualTemp - points[0].measuredTemp
-    } else if (points.length >= 2) {
-      const p1 = points[points.length - 2]
-      const p2 = points[points.length - 1]
-      offset = ((p2.actualTemp - p2.measuredTemp) + (p1.actualTemp - p1.measuredTemp)) / 2
-    }
-
-    this.cfg.calibration = { offset, points }
+    this.cfg.calibration = { points }
     updateCalibration(this.cfg, this.cfg.calibration)
     this.emit('state', this.getState())
-    return { offset, points }
+    return { points }
   }
 
   clearCalibration() {
     const { updateCalibration } = require('../config')
-    this.cfg.calibration = { offset: 0, points: [] }
+    this.cfg.calibration = { points: [] }
     updateCalibration(this.cfg, this.cfg.calibration)
     this.emit('state', this.getState())
   }
 
   _applyCalibration() {
-    const offset = this.cfg.calibration?.offset ?? 0
-    if (offset !== 0 && this.state.currentTemp !== null) {
-      this.state.currentTemp = parseFloat((this.state.currentTemp + offset).toFixed(2))
+    const points = this.cfg.calibration?.points ?? []
+    if (!points.length || this.state.currentResistance === null) return
+
+    const R   = this.state.currentResistance
+    // Already sorted descending by R (cold = high R first), but re-sort defensively
+    const pts = [...points].sort((a, b) => b.resistance - a.resistance)
+
+    let corrected
+    if (pts.length === 1) {
+      // Single point: flat offset
+      corrected = this.state.currentTemp + (pts[0].actualTemp - pts[0].uncalibratedTemp)
+    } else {
+      let p1, p2
+
+      if (R >= pts[0].resistance) {
+        // Colder than all points — extrapolate from coldest pair
+        p1 = pts[0]; p2 = pts[1]
+      } else if (R <= pts[pts.length - 1].resistance) {
+        // Hotter than all points — extrapolate from hottest pair
+        p1 = pts[pts.length - 2]; p2 = pts[pts.length - 1]
+      } else {
+        // Find bracketing pair (p1 is colder/higher-R side)
+        for (let i = 0; i < pts.length - 1; i++) {
+          if (R <= pts[i].resistance && R >= pts[i + 1].resistance) {
+            p1 = pts[i]; p2 = pts[i + 1]; break
+          }
+        }
+      }
+
+      // Interpolate: t=0 at p1 (high R, cold), t=1 at p2 (low R, hot)
+      const t = (p1.resistance - R) / (p1.resistance - p2.resistance)
+      corrected = p1.actualTemp + t * (p2.actualTemp - p1.actualTemp)
     }
+
+    this.state.currentTemp = parseFloat(corrected.toFixed(2))
   }
 
   // ─── relay helpers ───────────────────────────────────────────────────────────

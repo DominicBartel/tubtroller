@@ -74,14 +74,6 @@
     "unit": "fahrenheit"
   },
   "calibration": {
-    "offset": 34.83,
-    "points": [
-      {
-        "measuredTemp": -8.93,
-        "actualTemp": 25.90,
-        "resistance": null,
-        "timestamp": 1746401600000
-      }
-    ]
+    "points": []
   }
 }

@@ -14,6 +14,12 @@ async function main() {
 
   const history = new HistoryService(config.history.dbPath)
 
+  // Restore persisted user settings over config defaults
+  const persistedSetpoint = history.getSetting('setpoint')
+  const persistedUnit     = history.getSetting('unit')
+  if (persistedSetpoint != null) config.thermostat.defaultSetpoint = persistedSetpoint
+  if (persistedUnit     != null) config.display = { ...config.display, unit: persistedUnit }
+
   const hardware = await createHardware(config.hardware, mock)
 
   const spa = new SpaController(hardware, history, config, mock)

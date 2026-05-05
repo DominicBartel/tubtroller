@@ -75,8 +75,8 @@ class ADS1115NTC {
   _startPolling() {
     const poll = async () => {
       try {
-        const temp = await this._readTemperature()
-        this._emit(temp)
+        const { temperature, resistance } = await this._readTemperature()
+        this._emit(temperature, resistance)
       } catch (err) {
         console.error('[temp:ads1115] Read error:', err.message)
       }
@@ -85,22 +85,26 @@ class ADS1115NTC {
     this._interval = setInterval(poll, this.cfg.sampleIntervalMs)
   }
 
-  simulateReading(temp) {
-    if (this.mock) this._emit(parseFloat(temp.toFixed(2)))
+  simulateReading(tempC) {
+    if (this.mock) {
+      const temp = parseFloat(tempC.toFixed(2))
+      this._emit(temp, this._tempToResistance(temp))
+    }
   }
 
   _startMock() {
     let base = 25
     const poll = () => {
       base += (Math.random() - 0.5) * 0.2
-      this._emit(parseFloat(base.toFixed(2)))
+      const temp = parseFloat(base.toFixed(2))
+      this._emit(temp, this._tempToResistance(temp))
     }
     poll()
     this._interval = setInterval(poll, this.cfg.sampleIntervalMs)
   }
 
-  _emit(temp) {
-    this._lastReading = { temperature: temp, timestamp: Date.now() }
+  _emit(temp, resistance) {
+    this._lastReading = { temperature: temp, resistance: resistance ?? null, timestamp: Date.now() }
     for (const cb of this._callbacks) cb(this._lastReading)
   }
 
@@ -108,7 +112,17 @@ class ADS1115NTC {
     const voltage = await this._readVoltage(this.cfg.channel)
     const resistance = this._voltageToResistance(voltage)
     const temperature = this._resistanceToTemperature(resistance)
-    return parseFloat(temperature.toFixed(2))
+    return {
+      temperature: parseFloat(temperature.toFixed(2)),
+      resistance:  parseFloat(resistance.toFixed(2)),
+    }
+  }
+
+  _tempToResistance(tempC) {
+    const { nominalResistance, nominalTemperature, betaCoefficient } = this.cfg
+    const t0 = nominalTemperature + 273.15
+    const tK = tempC + 273.15
+    return nominalResistance * Math.exp(betaCoefficient * (1 / tK - 1 / t0))
   }
 
   async _readVoltage(channel) {
