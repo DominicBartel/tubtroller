@@ -5,7 +5,11 @@
 const socket = io()
 const $connBadge = document.getElementById('connection-badge')
 
-socket.on('connect',    () => { $connBadge.textContent = 'Online';  $connBadge.className = 'badge badge--online' })
+socket.on('connect', () => {
+  $connBadge.textContent = 'Online'
+  $connBadge.className = 'badge badge--online'
+  refreshState()
+})
 socket.on('disconnect', () => { $connBadge.textContent = 'Offline'; $connBadge.className = 'badge badge--offline' })
 
 // ── Thermostat bounds (Celsius, updated from state) ───────────────────────────
@@ -35,10 +39,21 @@ function applyUnit(unit) {
     el.textContent = el.textContent.replace(/°[FC]/, unitLabel())
   })
   document.getElementById('dev-temp-input').placeholder = unitLabel()
+  document.getElementById('cal-input').placeholder = `Actual ${unitLabel()}`
 }
 
 socket.on('state',  state => applyState(state))
 socket.on('safety', ev    => showSafetyWarning(ev))
+
+// ── State fetch ───────────────────────────────────────────────────────────────
+async function refreshState() {
+  try {
+    const state = await fetch('/api/state').then(r => r.json())
+    applyState(state)
+  } catch (err) {
+    console.error('Failed to fetch state:', err)
+  }
+}
 
 // ── Tab navigation ───────────────────────────────────────────────────────────
 document.querySelectorAll('.tab').forEach(btn => {
@@ -47,6 +62,7 @@ document.querySelectorAll('.tab').forEach(btn => {
     document.querySelectorAll('.tab-content').forEach(s => s.classList.remove('tab-content--active'))
     btn.classList.add('tab--active')
     document.getElementById(`tab-${btn.dataset.tab}`).classList.add('tab-content--active')
+    refreshState()
     if (btn.dataset.tab === 'history') loadHistory(activePeriod)
   })
 })
@@ -54,7 +70,7 @@ document.querySelectorAll('.tab').forEach(btn => {
 // ── State rendering ──────────────────────────────────────────────────────────
 function applyState(state) {
   maybeShowDevPanel(state)
-  if (state.unit && state.unit !== currentUnit) applyUnit(state.unit)
+  if (state.unit) applyUnit(state.unit)
   if (state.minSetpoint != null) _minSetpoint = state.minSetpoint
   if (state.maxSetpoint != null) _maxSetpoint = state.maxSetpoint
   // Temp sensor availability
@@ -142,12 +158,39 @@ document.querySelectorAll('.btn--mode').forEach(btn => {
 
 // Setpoint
 let _setpointPending = null
+let _hintTimer = null
+
+function showSetpointHint(msg) {
+  const el = document.getElementById('setpoint-hint')
+  el.textContent = msg
+  el.classList.remove('hidden')
+  clearTimeout(_hintTimer)
+  _hintTimer = setTimeout(() => el.classList.add('hidden'), 3000)
+}
+
+function hideSetpointHint() {
+  clearTimeout(_hintTimer)
+  document.getElementById('setpoint-hint').classList.add('hidden')
+}
 
 function adjustSetpoint(delta) {
-  const step = currentUnit === 'fahrenheit' ? 1 : 0.5
-  const cur = parseFloat($spVal.textContent) || toDisplay(38)
-  const next = Math.round((cur + delta) / step) * step
+  const step    = currentUnit === 'fahrenheit' ? 1 : 0.5
+  const minDisp = toDisplay(_minSetpoint)
+  const maxDisp = toDisplay(_maxSetpoint)
+  const cur     = parseFloat($spVal.textContent) || minDisp
+
+  if (delta > 0 && cur >= maxDisp) {
+    showSetpointHint(`Max temp is ${maxDisp.toFixed(0)}${unitLabel()}`)
+    return
+  }
+  if (delta < 0 && cur <= minDisp) {
+    showSetpointHint(`Min temp is ${minDisp.toFixed(0)}${unitLabel()}`)
+    return
+  }
+
+  const next = Math.min(maxDisp, Math.max(minDisp, Math.round((cur + delta) / step) * step))
   document.getElementById('setpoint-val').textContent = next.toFixed(1)
+  hideSetpointHint()
 
   clearTimeout(_setpointPending)
   _setpointPending = setTimeout(() => {
@@ -171,12 +214,23 @@ function commitSetpointInput() {
   $spInput.classList.add('hidden')
   $spVal.classList.remove('hidden')
   if (isNaN(val)) return
-  const celsius = fromDisplay(val)
-  const clamped = Math.min(_maxSetpoint, Math.max(_minSetpoint, celsius))
+
+  const minDisp = toDisplay(_minSetpoint)
+  const maxDisp = toDisplay(_maxSetpoint)
+
+  if (val > maxDisp) {
+    showSetpointHint(`Max temp is ${maxDisp.toFixed(0)}${unitLabel()} — setting to max`)
+  } else if (val < minDisp) {
+    showSetpointHint(`Min temp is ${minDisp.toFixed(0)}${unitLabel()} — setting to min`)
+  } else {
+    hideSetpointHint()
+  }
+
+  const celsius = fromDisplay(Math.min(maxDisp, Math.max(minDisp, val)))
   fetch('/api/setpoint', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ temp: clamped }),
+    body: JSON.stringify({ temp: celsius }),
   }).catch(console.error)
 }
 

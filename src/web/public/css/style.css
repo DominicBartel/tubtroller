@@ -248,6 +248,13 @@ header h1 {
   font-weight: 600;
 }
 
+.setpoint-hint {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--warn);
+  text-align: center;
+}
+
 .hidden { display: none !important; }
 
 /* ── Banners ─────────────────────────────────────────────────────────────── */

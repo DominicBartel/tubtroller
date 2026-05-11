@@ -3,12 +3,14 @@
 // Readings are stored at the configured interval and can be queried
 // with automatic downsampling for longer time ranges.
 
+const fs   = require('fs')
 const path = require('path')
 const Database = require('better-sqlite3')
 
 class HistoryService {
   constructor(dbPath) {
     const resolved = path.resolve(process.cwd(), dbPath)
+    fs.mkdirSync(path.dirname(resolved), { recursive: true })
     this._db = new Database(resolved)
     this._db.pragma('journal_mode = WAL')
     this._init()

@@ -12,10 +12,4 @@ function saveConfig(config) {
   fs.writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2), 'utf8')
 }
 
-function updateCalibration(config, update) {
-  config.calibration = update
-  saveConfig(config)
-  return config
-}
-
-module.exports = { loadConfig, saveConfig, updateCalibration }
+module.exports = { loadConfig, saveConfig }

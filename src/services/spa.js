@@ -22,24 +22,26 @@ class SpaController extends EventEmitter {
     this.cfg      = config
 
     this.state = {
-      mode:             'off',
-      devMode:          mock,
-      pumpOn:           false,
-      heaterOn:         false,
-      blowerOn:         false,
-      flowDetected:     false,
-      currentTemp:      null,
-      rawTemp:          null,
-      currentResistance:null,
-      setpoint:         config.thermostat.defaultSetpoint,
-      lastUpdated:      null,
-      safetyTripped:    false,
-      tempAvailable:    hardware.temperature.available !== false,
-      overheatEnabled:  hardware.overheat.enabled !== false,
-      overheatTripped:  false,
-      unit:             config.display?.unit ?? 'fahrenheit',
-      minSetpoint:      config.thermostat.minSetpoint,
-      maxSetpoint:      config.thermostat.maxSetpoint,
+      mode:                 'off',
+      devMode:              mock,
+      pumpOn:               false,
+      heaterOn:             false,
+      blowerOn:             false,
+      flowDetected:         false,
+      currentTemp:          null,
+      rawTemp:              null,
+      currentResistance:    null,
+      setpoint:             config.thermostat.defaultSetpoint,
+      lastUpdated:          null,
+      safetyTripped:        false,
+      tempAvailable:        hardware.temperature.available !== false,
+      overheatEnabled:      hardware.overheat.enabled !== false,
+      overheatTripped:      false,
+      unit:                 config.display?.unit ?? 'fahrenheit',
+      minSetpoint:          config.thermostat.minSetpoint,
+      maxSetpoint:          config.thermostat.maxSetpoint,
+      heaterOffAt:          null,   // timestamp of last control-loop off
+      heaterLastToggleTemp: null,   // temp at last control-loop on/off
     }
 
     this._controlInterval = null
@@ -111,6 +113,9 @@ class SpaController extends EventEmitter {
     this.state.mode = mode
     this.state.safetyTripped = false
 
+    // Entering auto fresh — clear the off-cooldown so heater can respond immediately
+    if (mode === 'auto') this.state.heaterOffAt = null
+
     if (mode === 'off') {
       this._relayOff('pump')
       this._relayOff('heater')
@@ -173,8 +178,14 @@ class SpaController extends EventEmitter {
     this._safetyCheck()
     if (this.state.safetyTripped) return
 
-    const { hysteresisCelsius } = this.cfg.thermostat
+    const { hysteresisCelsius, maxSetpoint } = this.cfg.thermostat
     const { currentTemp, setpoint, heaterOn } = this.state
+
+    // Max temp: always cut immediately regardless of other guards
+    if (heaterOn && currentTemp >= maxSetpoint) {
+      this._turnHeaterOff(currentTemp, setpoint)
+      return
+    }
 
     const shouldHeat = this.state.flowDetected && (
       (!heaterOn && currentTemp < setpoint - hysteresisCelsius) ||
@@ -182,16 +193,34 @@ class SpaController extends EventEmitter {
     )
 
     if (shouldHeat && !heaterOn) {
-      this._relayOn('heater')
-      this.state.heaterOn = true
-      this.history.recordEvent('heater_on', { temp: currentTemp, setpoint })
-      this.emit('state', this.getState())
+      const now = Date.now()
+      // Must have been off for at least 1 minute
+      if (this.state.heaterOffAt !== null && now - this.state.heaterOffAt < 60_000) return
+      // Temp must have dropped ≥1°C from the temp when heater last turned off
+      if (this.state.heaterLastToggleTemp !== null && currentTemp > this.state.heaterLastToggleTemp - 1) return
+      this._turnHeaterOn(currentTemp, setpoint)
     } else if (!shouldHeat && heaterOn) {
-      this._relayOff('heater')
-      this.state.heaterOn = false
-      this.history.recordEvent('heater_off', { temp: currentTemp, setpoint })
-      this.emit('state', this.getState())
+      // Temp must have risen ≥1°C from the temp when heater last turned on
+      if (this.state.heaterLastToggleTemp !== null && currentTemp < this.state.heaterLastToggleTemp + 1) return
+      this._turnHeaterOff(currentTemp, setpoint)
     }
+  }
+
+  _turnHeaterOn(currentTemp, setpoint) {
+    this._relayOn('heater')
+    this.state.heaterOn           = true
+    this.state.heaterLastToggleTemp = currentTemp
+    this.history.recordEvent('heater_on', { temp: currentTemp, setpoint })
+    this.emit('state', this.getState())
+  }
+
+  _turnHeaterOff(currentTemp, setpoint) {
+    this._relayOff('heater')
+    this.state.heaterOn           = false
+    this.state.heaterOffAt        = Date.now()
+    this.state.heaterLastToggleTemp = currentTemp
+    this.history.recordEvent('heater_off', { temp: currentTemp, setpoint })
+    this.emit('state', this.getState())
   }
 
   // ─── safety ─────────────────────────────────────────────────────────────────
@@ -219,10 +248,9 @@ class SpaController extends EventEmitter {
   // ─── calibration ────────────────────────────────────────────────────────────
 
   addCalibrationPoint(actualTempC) {
-    if (this.state.rawTemp === null)          throw new Error('No temperature reading available')
+    if (this.state.rawTemp === null)           throw new Error('No temperature reading available')
     if (this.state.currentResistance === null) throw new Error('No resistance reading available')
 
-    const { updateCalibration } = require('../config')
     const newPoint = {
       resistance:       parseFloat(this.state.currentResistance.toFixed(2)),
       uncalibratedTemp: this.state.rawTemp,
@@ -231,34 +259,32 @@ class SpaController extends EventEmitter {
     }
 
     const points = [...(this.cfg.calibration?.points ?? []), newPoint]
-      .sort((a, b) => b.resistance - a.resistance)  // descending: high R (cold) first
+      .sort((a, b) => b.resistance - a.resistance)
       .slice(-10)
 
-    this.cfg.calibration = { points }
-    updateCalibration(this.cfg, this.cfg.calibration)
-
+    this._saveCalibration(points)
     console.log(`[spa] Calibration: added R=${newPoint.resistance}Ω → ${actualTempC.toFixed(2)}°C (${points.length} point(s))`)
     this.emit('state', this.getState())
     return { points }
   }
 
   removeCalibrationPoint(index) {
-    const { updateCalibration } = require('../config')
     const points = [...(this.cfg.calibration?.points ?? [])]
     if (index < 0 || index >= points.length) throw new Error('Invalid calibration point index')
     points.splice(index, 1)
-
-    this.cfg.calibration = { points }
-    updateCalibration(this.cfg, this.cfg.calibration)
+    this._saveCalibration(points)
     this.emit('state', this.getState())
     return { points }
   }
 
   clearCalibration() {
-    const { updateCalibration } = require('../config')
-    this.cfg.calibration = { points: [] }
-    updateCalibration(this.cfg, this.cfg.calibration)
+    this._saveCalibration([])
     this.emit('state', this.getState())
+  }
+
+  _saveCalibration(points) {
+    this.cfg.calibration = { points }
+    this.history.setSetting('calibration', points)
   }
 
   _applyCalibration() {

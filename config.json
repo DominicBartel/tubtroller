@@ -72,8 +72,5 @@
   },
   "display": {
     "unit": "fahrenheit"
-  },
-  "calibration": {
-    "points": []
   }
 }

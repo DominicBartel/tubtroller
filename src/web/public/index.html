@@ -47,6 +47,7 @@
         </div>
         <button id="sp-up" class="btn btn--icon" aria-label="Increase setpoint">+</button>
       </div>
+      <p id="setpoint-hint" class="setpoint-hint hidden"></p>
     </div>
 
     <div class="card mode-card">
@@ -128,7 +129,7 @@
         then enter the actual temperature below.
       </p>
       <div class="calibrate-row">
-        <input id="cal-input" type="number" step="0.1" placeholder="Actual °C" class="input" />
+        <input id="cal-input" type="number" step="0.1" placeholder="Actual temp" class="input" />
         <button id="cal-submit" class="btn btn--primary">Add Point</button>
       </div>
       <p id="cal-status" class="cal-status"></p>
